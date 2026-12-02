@@ -70,7 +70,7 @@ marked `failed` and the other plugins keep loading.
 | `registerSettingsPanel(component)` | Replaces the schema-driven form on the plugin settings drawer. The component receives `{ settings, save }`. |
 | `loadChunk(name)` | Loads an on-demand chunk declared in `webapp.chunks` and resolves with the exports the chunk handed to `registerChunk`. See Chunks. |
 | `http` | Axios instance with `baseURL: ./api/plugins/{id}/http`, carrying the same `Authorization`, `X-Node-ID` and `X-Secure-Session-ID` headers as the core client. Plain axios semantics: it resolves with an `AxiosResponse`. |
-| `wsUrl(path)` | Absolute `ws:` or `wss:` URL of a path under the plugin `http` route, built like the host's own WebSocket URLs: the session token and the selected node id travel in the query string, because a browser WebSocket cannot send headers. The plugin route accepts those query credentials for upgrade requests only, and strips them before the request reaches the plugin. A plugin must not build such a URL itself. |
+| `wsUrl(path)` | Absolute `ws:` or `wss:` URL under the plugin HTTP route. Uses the short WebSocket token, never the session JWT, plus the selected node. Read it when opening the socket rather than caching it. Before the short token is available the URL carries no credential and the upgrade is rejected. The plugin route accepts these credentials only for upgrades and strips them before forwarding. |
 | `coreHttp` | The host API client (`./api`). Requires the `core_api` permission. |
 | `manifest` | The plugin manifest. |
 | `host` | Read-only reactive `{ theme, locale, nodeId, username }`. Stores are never exposed. |

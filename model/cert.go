@@ -145,25 +145,41 @@ func GetAutoCertList() (c []*Cert) {
 	}
 	db.Where("auto_cert", AutoCertEnabled).Find(&t)
 
-	// check if this domain is enabled
-	enabledConfig, err := os.ReadDir(nginx.GetConfPath("sites-enabled"))
-
-	if err != nil {
-		return
-	}
-
-	enabledConfigMap := make(map[string]bool)
-	for i := range enabledConfig {
-		enabledConfigMap[enabledConfig[i].Name()] = true
-	}
+	// Standalone certificates have no source site. Read failures must not
+	// turn a disabled site into a seemingly standalone certificate.
+	enabledConfigMap, enabledErr := readCertSiteDirNames(nginx.GetConfPath("sites-enabled"))
+	availableConfigMap, availableErr := readCertSiteDirNames(nginx.GetConfPath("sites-available"))
 
 	for _, v := range t {
-		if v.ChallengeMethod == CertChallengeMethodDNS01 || enabledConfigMap[v.Filename] || enabledConfigMap[v.Filename+MaintenanceConfigSuffix] {
+		if v.ChallengeMethod == CertChallengeMethodDNS01 {
+			c = append(c, v)
+			continue
+		}
+		if enabledErr != nil || availableErr != nil {
+			continue
+		}
+		if enabledConfigMap[v.Filename] || enabledConfigMap[v.Filename+MaintenanceConfigSuffix] || !availableConfigMap[v.Filename] {
 			c = append(c, v)
 		}
 	}
-
 	return
+}
+
+// A genuinely absent site directory is valid for standalone certificates.
+// Permission, I/O and malformed-path errors leave site state unknown.
+func readCertSiteDirNames(dir string) (map[string]bool, error) {
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		names[entry.Name()] = true
+	}
+	return names, nil
 }
 
 func (c *Cert) Updates(n *Cert) error {

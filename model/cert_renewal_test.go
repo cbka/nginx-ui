@@ -16,6 +16,7 @@ func TestGetAutoCertListMaintenancePolicy(t *testing.T) {
 	settings.NginxSettings.ConfigDir = dir
 	t.Cleanup(func() { settings.NginxSettings.ConfigDir = old })
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "sites-enabled"), 0700))
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "sites-available"), 0700))
 	for _, item := range []struct {
 		name   string
 		mode   int
@@ -29,6 +30,7 @@ func TestGetAutoCertListMaintenancePolicy(t *testing.T) {
 		{"absent", AutoCertEnabled, "missing", false},
 	} {
 		require.NoError(t, tx.Create(&Cert{Name: item.name, Filename: item.name, AutoCert: item.mode, ChallengeMethod: CertChallengeMethodHTTP01}).Error)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "sites-available", item.name), []byte("server {}"), 0600))
 		if item.suffix != "missing" {
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "sites-enabled", item.name+item.suffix), []byte("server {}"), 0600))
 		}
