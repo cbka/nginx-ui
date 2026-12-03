@@ -1,0 +1,47 @@
+local.file_match "cluster" {
+  path_targets = [
+    { __path__ = "/events/*/security-events.jsonl", job = "nginx-ui-security" },
+  ]
+}
+
+discovery.relabel "nodes" {
+  targets = local.file_match.cluster.targets
+
+  rule {
+    source_labels = ["__path__"]
+    regex         = "/events/([A-Za-z0-9._-]+)/security-events[.]jsonl"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__path__"]
+    regex         = "/events/([A-Za-z0-9._-]+)/security-events[.]jsonl"
+    target_label  = "node"
+  }
+}
+
+loki.source.file "cluster" {
+  targets    = discovery.relabel.nodes.output
+  forward_to = [loki.process.cluster.receiver]
+}
+
+loki.process "cluster" {
+  forward_to = [loki.write.cluster.receiver]
+
+  stage.json {
+    expressions = { event_time = "event_time" }
+  }
+  stage.timestamp {
+    source            = "event_time"
+    format            = "RFC3339Nano"
+    action_on_failure = "skip"
+  }
+  stage.label_drop {
+    values = ["filename"]
+  }
+}
+
+loki.write "cluster" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

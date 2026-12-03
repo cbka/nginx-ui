@@ -1,0 +1,9 @@
+# A same-namespace PVC populated by a trusted external normalizer/forwarder.
+events:
+  existingClaim: ""
+storage:
+  loki: 5Gi
+  alloy: 1Gi
+images:
+  loki: grafana/loki@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28
+  alloy: grafana/alloy@sha256:2fc2ae17ed3b712e37047724efd1cdf7a4124016c0b7522ac469dab0ddf8a8d7

@@ -1,0 +1,21 @@
+services:
+  loki:
+    image: grafana/loki@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28
+    command: [-config.file=/etc/loki/cluster.yaml]
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./helm/config/loki.yaml:/etc/loki/cluster.yaml:ro
+      - loki-data:/loki
+  alloy:
+    image: grafana/alloy@sha256:2fc2ae17ed3b712e37047724efd1cdf7a4124016c0b7522ac469dab0ddf8a8d7
+    command: [run, --disable-reporting, --storage.path=/var/lib/alloy, /etc/alloy/config.alloy]
+    depends_on:
+      - loki
+    volumes:
+      - ./helm/config/config.alloy:/etc/alloy/config.alloy:ro
+      - ./events:/events:ro
+      - alloy-data:/var/lib/alloy
+volumes:
+  alloy-data:
+  loki-data:
