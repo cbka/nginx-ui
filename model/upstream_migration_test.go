@@ -48,9 +48,17 @@ func TestUpstreamNamespaceLogMigrationSnapshots(t *testing.T) {
 				require.NoError(t, err)
 				return sha256.Sum256(encoded)
 			}
+			certState := func(db *gorm.DB) [32]byte {
+				var rows []map[string]interface{}
+				require.NoError(t, db.Raw("SELECT id,auto_cert,must_staple FROM certs ORDER BY id").Scan(&rows).Error)
+				data, err := json.Marshal(rows)
+				require.NoError(t, err)
+				return sha256.Sum256(data)
+			}
+			certBefore := certState(database)
 			before := digest(database)
-			require.NoError(t, database.AutoMigrate(&Namespace{}, &NginxLogIndex{}))
-			require.NoError(t, database.AutoMigrate(&Namespace{}, &NginxLogIndex{})) // restart idempotence
+			require.NoError(t, database.AutoMigrate(&Namespace{}, &NginxLogIndex{}, &CertAdvisoryIgnore{}, &CertAdvisoryNotice{}))
+			require.NoError(t, database.AutoMigrate(&Namespace{}, &NginxLogIndex{}, &CertAdvisoryIgnore{}, &CertAdvisoryNotice{})) // restart idempotence
 			if before != digest(database) {
 				t.Fatal("legacy namespace values changed during migration")
 			}
@@ -83,7 +91,32 @@ func TestUpstreamNamespaceLogMigrationSnapshots(t *testing.T) {
 			require.Zero(t, idx.LastPosition)
 			require.Zero(t, idx.DocumentCount)
 			require.Error(t, tx.Create(&NginxLogIndex{Path: idx.Path}).Error)
+			// New advisory tables must enforce one scope/rule while preserving
+			// node-wide ignores during certificate-specific cleanup.
+			certID := uint64(900000001)
+			rule := "migration-rehearsal"
+			ignore := CertAdvisoryIgnore{CertID: certID, RuleID: rule}
+			require.NoError(t, tx.Create(&ignore).Error)
+			require.Error(t, tx.Create(&CertAdvisoryIgnore{CertID: certID, RuleID: rule}).Error)
+			globalIgnore := CertAdvisoryIgnore{CertID: 0, RuleID: rule}
+			require.NoError(t, tx.Create(&globalIgnore).Error)
+			notice := CertAdvisoryNotice{CertID: certID, RuleID: rule}
+			require.NoError(t, tx.Create(&notice).Error)
+			require.Nil(t, notice.NotifiedAt)
+			require.False(t, notice.Announced())
+			require.Error(t, tx.Create(&CertAdvisoryNotice{CertID: certID, RuleID: rule}).Error)
+			require.NoError(t, DeleteCertAdvisoryRecords(tx, certID, 0))
+			var count int64
+			require.NoError(t, tx.Model(&CertAdvisoryIgnore{}).Where("cert_id = ?", certID).Count(&count).Error)
+			require.Zero(t, count)
+			require.NoError(t, tx.Model(&CertAdvisoryNotice{}).Where("cert_id = ?", certID).Count(&count).Error)
+			require.Zero(t, count)
+			require.NoError(t, tx.Model(&CertAdvisoryIgnore{}).Where("id = ?", globalIgnore.ID).Count(&count).Error)
+			require.EqualValues(t, 1, count)
 			require.NoError(t, tx.Rollback().Error)
+			if certBefore != certState(database) {
+				t.Fatal("certificate pause or must-staple state changed")
+			}
 			require.NoError(t, sqlDB.Close())
 			// Old-schema SELECT after reopening: exercise old reader projection against
 			// the expanded file, not just the same connection's schema cache.
@@ -96,6 +129,9 @@ func TestUpstreamNamespaceLogMigrationSnapshots(t *testing.T) {
 			var integrity string
 			require.NoError(t, database.Raw("PRAGMA integrity_check").Scan(&integrity).Error)
 			require.Equal(t, "ok", integrity)
+			if certBefore != certState(database) {
+				t.Fatal("certificate pause or must-staple state changed")
+			}
 			require.NoError(t, sqlDB.Close())
 			unchanged, err := os.ReadFile(source)
 			require.NoError(t, err)
