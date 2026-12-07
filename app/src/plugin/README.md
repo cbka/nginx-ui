@@ -26,13 +26,20 @@ window.NginxUI = {
   shared: {
     vue, vueRouter, pinia, antdvNext, antdvIcons, vueuse,
     gettext,        // the host vue3-gettext instance
-    http,           // the host API client, baseURL ./api
+    http,           // deprecated host API client, warns on first use; gone
+                    // once ENFORCE_CORE_API is on (see coreHttp.ts)
     versions,       // { vue, 'vue-router', pinia, 'antdv-next', '@vueuse/core' }
     ui: {
       // Opens the host DNS credential form in a modal. Resolves with
       // { id, name, code, provider?, provider_code? } or undefined on cancel.
       // Older hosts lack `ui`, so check for it before calling.
       openDnsCredentialEditor,
+      // Resolves with every stored DNS credential of the selected node as
+      // { id, name, code, provider?, provider_code? }, never its secrets.
+      // Rejects when the list cannot be read. Needs no permission, so a
+      // DNS-01 form can pick a credential without `core_api`. Newer than
+      // `ui` itself, so check for the member before calling.
+      listDnsCredentials,
     },
   },
   registerPlugin,   // (id, { setup, teardown? }) => void
@@ -67,11 +74,12 @@ marked `failed` and the other plugins keep loading.
 | `registerRoute(route, { parent?, order? })` | Adds a child route under the `Home` layout with `router.addRoute('Home', route)` and records it in the store. `meta.pluginId` is set automatically, and a route without `meta.name` falls back to the plugin name. `parent` names an existing top level sidebar entry (for example `System`) to nest the item under; `order` sorts it inside that group. |
 | `registerSlot(slot, component, { order?, when?, label?, sortValue?, filters? })` | Mounts a component into a host slot. `order` ascending, `when(ctx)` may skip the component for a given context. `label`, `sortValue` and `filters` are read only by the `nginx_log.view:{key}` and `nginx_log.list.column:{key}` slots, see below. |
 | `registerTranslations(locale, messages)` | Merges messages into the host gettext translations reactively. Keys are the English source strings. |
-| `registerSettingsPanel(component)` | Replaces the schema-driven form on the plugin settings drawer. The component receives `{ settings, save }`. |
+| `registerSettingsPanel(component)` | Replaces the schema-driven form on the plugin settings drawer. The component receives `{ settings, save, test? }`; `save` rejects when the save fails, and `test` is set only when the manifest declares `settings_schema.test`. |
 | `loadChunk(name)` | Loads an on-demand chunk declared in `webapp.chunks` and resolves with the exports the chunk handed to `registerChunk`. See Chunks. |
 | `http` | Axios instance with `baseURL: ./api/plugins/{id}/http`, carrying the same `Authorization`, `X-Node-ID` and `X-Secure-Session-ID` headers as the core client. Plain axios semantics: it resolves with an `AxiosResponse`. |
-| `wsUrl(path)` | Absolute `ws:` or `wss:` URL under the plugin HTTP route. Uses the short WebSocket token, never the session JWT, plus the selected node. Read it when opening the socket rather than caching it. Before the short token is available the URL carries no credential and the upgrade is rejected. The plugin route accepts these credentials only for upgrades and strips them before forwarding. |
-| `coreHttp` | The host API client (`./api`). Requires the `core_api` permission. |
+| `request(method, path, body?, options?)` | JSON request to this plugin’s HTTP route through the host client, including its secure-session handling. Resolves to the decoded response data, unlike `http`, which returns an Axios response. `options.params` supplies query parameters. |
+| `wsUrl(path)` | Absolute `ws:` or `wss:` URL of a path under the plugin `http` route, built like the host's own WebSocket URLs: the short WebSocket token (never the session token) and the selected node id travel in the query string, because a browser WebSocket cannot send headers. Before the short token is available the URL carries no credential and the upgrade is rejected, so read it when opening the socket rather than caching it. The plugin route accepts those query credentials for upgrade requests only, and strips them before the request reaches the plugin. A plugin must not build such a URL itself. |
+| `coreHttp` | The host API client (`./api`). Built by `coreHttpFor` in `coreHttp.ts`. A plugin whose approved permissions lack `core_api` gets a wrapper whose first call logs a deprecation warning while `ENFORCE_CORE_API` is off; once it is on, every call of such a plugin rejects. Turning it on also removes the deprecated `window.NginxUI.shared.http`. Once enforced, `get('/dns_credentials')` of such a plugin is still answered from `listDnsCredentials` (no secrets, no pagination), so DNS-01 releases from before that helper keep their credential picker. Bundles run in the host page, so this keeps honest plugins to what they declared; it is not a security boundary. |
 | `manifest` | The plugin manifest. |
 | `host` | Read-only reactive `{ theme, locale, nodeId, username }`. Stores are never exposed. |
 
@@ -91,7 +99,7 @@ registered.
 | `certificate.issue.footer` | Bottom of the certificate issue form | `{ options }` |
 | `plugin.settings:{plugin_id}` | Plugin settings drawer | `{ settings }` |
 | `sidebar.footer` | Bottom of the sidebar | none |
-| `nginx_log.view:{key}` | A view mode of the log page, listed after the raw view with the registration `label` and selected with `?view={key}`. The key `raw` is ignored. Without a `view` in the link, access logs open the view with the key `structured` when a plugin registers one, error logs open the raw view. With no plugin view the page shows the raw view only and no switch. `when(ctx)` decides whether the mode is offered for a file. The page draws the log file picker and the view switch in a header row above the view, so a view does not render them itself. | `{ path, type }` |
+| `nginx_log.view:{key}` | An extra view mode of the log page, listed after the built-in modes with the registration `label` and selected with `?view={key}`. A key equal to a built-in mode (`raw`, `structured`, `dashboard`) is ignored. `when(ctx)` decides whether the mode is offered for a file. The page draws the log file picker and the view switch in a header row above the view, so a view does not render them itself. | `{ path, type }` |
 | `nginx_log.list.toolbar` | Actions area above the log list | `{ type }` |
 | `nginx_log.list.column:{key}` | One extra column of the log list, titled with `label`, placed after the host columns and before the actions, ordered by `order`. `when(ctx)` is called once per list with `{ type }` and decides whether the column exists at all, header and cells. | `{ row }` |
 | `nginx_log.list.row.actions` | Per row actions of the log list | `{ row }` |
@@ -188,7 +196,7 @@ plugin `style.css` or the chunk injects a `<style>` element itself.
 "webapp": {
   "bundle_path": "webapp/dist/main.js",
   "style_path": "webapp/dist/style.css",
-  "shared": { "vue": ">=3.5.42 <4", "antdv-next": "~1.5" }
+  "shared": { "vue": ">=3.5.42 <4", "antdv-next": ">=1.5.4 <2" }
 }
 ```
 

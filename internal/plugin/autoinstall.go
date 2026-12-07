@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/0xJacky/Nginx-UI/internal/cert"
 	"github.com/0xJacky/Nginx-UI/internal/notification"
 	"github.com/0xJacky/Nginx-UI/internal/plugin/protocol"
 	"github.com/0xJacky/Nginx-UI/model"
@@ -23,7 +24,7 @@ var autoInstallMu sync.Mutex
 // EnsureDNS01Plugin keeps a node that issues DNS-01 certificates working after
 // the provider code moved into a plugin: when a certificate needs DNS-01 and
 // the official plugin is not installed, it is fetched from the offline package
-// directory or from the marketplace. It is safe to call repeatedly.
+// directory, the bundled packages or the marketplace. It is safe to call repeatedly.
 func (m *Manager) EnsureDNS01Plugin(ctx context.Context) {
 	if !settings.PluginSettings.Enabled {
 		return
@@ -55,8 +56,23 @@ func (m *Manager) EnsureDNS01Plugin(ctx context.Context) {
 	m.log.Infof("[plugin:%s] installed %s automatically for DNS-01 certificates", info.ID, info.Version)
 }
 
+// renewAfterDNS01Install is the certificate renewal pass a DNS-01 plugin that
+// just became usable starts, a seam for tests.
+var renewAfterDNS01Install = cert.AutoCert
+
+// ensureDNS01PluginAndRenew runs EnsureDNS01Plugin and, when that made the
+// DNS-01 plugin usable, renews the certificates that waited for it right away
+// instead of at the next scheduled check.
+func (m *Manager) ensureDNS01PluginAndRenew(ctx context.Context) {
+	before := m.isUsable(OfficialDNS01PluginID)
+	m.EnsureDNS01Plugin(ctx)
+	if !before && m.isUsable(OfficialDNS01PluginID) {
+		renewAfterDNS01Install()
+	}
+}
+
 // installDNS01Plugin prefers a package the operator already placed on the
-// node, then falls back to the marketplace. Either way only a package signed
+// node, then one the distribution bundles, then falls back to the marketplace. Either way only a package signed
 // with an official plugin key is installed without the user asking.
 func (m *Manager) installDNS01Plugin(ctx context.Context) (*Info, error) {
 	opts := InstallOptions{Enable: true, ApprovePermissions: true, MinTrust: TrustOfficial}
@@ -67,6 +83,14 @@ func (m *Manager) installDNS01Plugin(ctx context.Context) (*Info, error) {
 	}
 	if err != ErrLocalPackageNotFound {
 		m.log.Warnf("[plugin:%s] local package: %v", OfficialDNS01PluginID, err)
+	}
+
+	info, err = m.installBundledPackage(ctx, OfficialDNS01PluginID, opts)
+	if err == nil {
+		return info, nil
+	}
+	if err != ErrLocalPackageNotFound {
+		m.log.Warnf("[plugin:%s] bundled package: %v", OfficialDNS01PluginID, err)
 	}
 
 	if !settings.PluginSettings.MarketplaceEnabled {
@@ -96,14 +120,50 @@ func seedSettings(manifest *protocol.Manifest, row *model.Plugin) {
 	if manifest.ID != OfficialDNS01PluginID {
 		return
 	}
-	nameservers := settings.CertSettings.RecursiveNameservers
+	nameservers, _ := coerceStringList(settings.CertSettings.RecursiveNameservers)
 	if len(nameservers) == 0 {
 		return
 	}
 	if row.Settings == nil {
 		row.Settings = map[string]any{}
 	}
-	row.Settings[recursiveNameserversKey] = strings.Join(nameservers, ",")
+	if settingType(manifest, recursiveNameserversKey) == settingsTypeList {
+		row.Settings[recursiveNameserversKey] = nameservers
+		return
+	}
+	row.Settings[recursiveNameserversKey] = strings.Join(settings.CertSettings.RecursiveNameservers, ",")
+}
+
+// repairSeededSettings converts the comma separated resolver list earlier
+// releases seeded into the list the official DNS-01 plugin declares. The
+// settings form shows such a string as an empty list and every save of it
+// fails validation, on this node and on the nodes it syncs to. It reports
+// whether the row changed.
+func repairSeededSettings(manifest *protocol.Manifest, row *model.Plugin) bool {
+	if manifest == nil || row == nil || manifest.ID != OfficialDNS01PluginID {
+		return false
+	}
+	if settingType(manifest, recursiveNameserversKey) != settingsTypeList {
+		return false
+	}
+	text, ok := row.Settings[recursiveNameserversKey].(string)
+	if !ok {
+		return false
+	}
+	nameservers, _ := coerceStringList(strings.Split(text, ","))
+	row.Settings[recursiveNameserversKey] = nameservers
+	return true
+}
+
+// settingType returns the declared type of a settings field, empty when the
+// manifest does not declare the field.
+func settingType(manifest *protocol.Manifest, key string) string {
+	for _, field := range schemaFields(manifest.SettingsSchema) {
+		if field.Key == key {
+			return field.Type
+		}
+	}
+	return ""
 }
 
 // repairIncompatiblePlugins upgrades the vetted plugins a core upgrade left

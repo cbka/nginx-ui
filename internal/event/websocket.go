@@ -19,7 +19,7 @@ var (
 // InitWebSocketHub initializes the WebSocket hub with proper context handling
 func InitWebSocketHub(ctx context.Context) {
 	logger.Info("Initializing WebSocket hub...")
-	
+
 	hubCtx, cancel := context.WithCancel(ctx)
 	wsHubManager = &WebSocketHubManager{
 		ctx:    hubCtx,

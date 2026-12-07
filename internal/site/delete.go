@@ -2,6 +2,8 @@ package site
 
 import (
 	"context"
+
+	"github.com/0xJacky/Nginx-UI/internal/event"
 	"github.com/0xJacky/Nginx-UI/internal/nginx"
 	"github.com/0xJacky/Nginx-UI/internal/nodeauth"
 	"github.com/0xJacky/Nginx-UI/model"
@@ -98,8 +100,11 @@ func Delete(ctx context.Context, name string, opts ...MutateOption) (err error) 
 	_ = certModel.Remove()
 
 	if availableExists {
-		return nginx.Remove(availablePath)
+		if err = nginx.Remove(availablePath); err != nil {
+			return err
+		}
 	}
+	event.PublishSiteDeleted(name)
 	return nil
 }
 

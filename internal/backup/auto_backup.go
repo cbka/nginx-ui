@@ -566,7 +566,8 @@ func cleanupLocalBackupFiles(result *ExecutionResult) error {
 }
 
 // ValidateAutoBackupConfig performs comprehensive validation of auto backup configuration.
-// This function centralizes all validation logic for both creation and modification.
+// It is used on creation. Modification goes through ValidateAutoBackupUpdate,
+// which runs the same checks but lets a task keep its stored name.
 //
 // Parameters:
 //   - config: Auto backup configuration to validate
@@ -574,7 +575,18 @@ func cleanupLocalBackupFiles(result *ExecutionResult) error {
 // Returns:
 //   - error: CosyError if validation fails, nil if configuration is valid
 func ValidateAutoBackupConfig(config *model.AutoBackup) error {
-	if config.Name != "" {
+	return validateAutoBackupConfig(config, true)
+}
+
+// ValidateAutoBackupUpdate validates a modified auto backup configuration.
+// A task created before names were checked can keep its stored name, so the
+// name is only validated when it differs from the stored one.
+func ValidateAutoBackupUpdate(config, stored *model.AutoBackup) error {
+	return validateAutoBackupConfig(config, config.Name != stored.Name)
+}
+
+func validateAutoBackupConfig(config *model.AutoBackup, checkName bool) error {
+	if checkName && config.Name != "" {
 		if err := validateAutoBackupName(config.Name); err != nil {
 			return err
 		}
@@ -643,38 +655,6 @@ func ValidateS3Config(config *model.AutoBackup) error {
 	// Return error if any required fields are missing
 	if len(missingFields) > 0 {
 		return cosy.WrapErrorWithParams(ErrAutoBackupS3ConfigIncomplete, strings.Join(missingFields, ", "))
-	}
-
-	return nil
-}
-
-// RestoreAutoBackup restores a soft-deleted auto backup configuration.
-// This function restores the backup configuration and re-registers the cron job if enabled.
-//
-// Parameters:
-//   - id: Auto backup configuration ID to restore
-//
-// Returns:
-//   - error: Database error if restore fails
-func RestoreAutoBackup(id uint64) error {
-	// Restore the soft-deleted record
-	_, err := query.AutoBackup.Unscoped().Where(query.AutoBackup.ID.Eq(id)).Update(query.AutoBackup.DeletedAt, nil)
-	if err != nil {
-		return err
-	}
-
-	// Get the restored backup configuration
-	autoBackup, err := GetAutoBackupByID(id)
-	if err != nil {
-		return err
-	}
-
-	// Re-register cron job if the backup is enabled
-	if autoBackup.Enabled {
-		// Import cron package to register the job
-		// Note: This would require importing the cron package, which might create circular dependency
-		// The actual implementation should be handled at the API level
-		logger.Infof("Auto backup %d restored and needs cron job registration", id)
 	}
 
 	return nil

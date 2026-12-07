@@ -14,12 +14,13 @@ RUN apt-get update -y \
     && apt-get install -y --no-install-recommends wget xz-utils logrotate nginx-module-geoip \
     && rm -rf /var/lib/apt/lists/*
 
+# s6-overlay names its tarballs differently from Docker: "arm" is an ARMv7
+# build, and "armhf" is the ARMv6 build that runs on a Raspberry Pi 1 or Zero.
 RUN case "${TARGETARCH}/${TARGETVARIANT}" in \
         "amd64/"*) S6_ARCH="x86_64" ;; \
         "arm64/"*) S6_ARCH="aarch64" ;; \
         "arm/v7"*) S6_ARCH="arm" ;; \
-        "arm/v6"*) S6_ARCH="arm" ;; \
-        "arm/v5"*) S6_ARCH="arm" ;; \
+        "arm/v6"*) S6_ARCH="armhf" ;; \
         "riscv64/"*) S6_ARCH="riscv64" ;; \
         *) echo "Unsupported arch: ${TARGETARCH}/${TARGETVARIANT}" && exit 1 ;; \
     esac && \
@@ -28,6 +29,13 @@ RUN case "${TARGETARCH}/${TARGETVARIANT}" in \
     wget -O /tmp/s6-overlay-${S6_ARCH}.tar.xz https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-${S6_ARCH}.tar.xz && \
     tar -C / -Jxpf /tmp/s6-overlay-${S6_ARCH}.tar.xz && \
     rm -f /tmp/s6-overlay-noarch.tar.xz /tmp/s6-overlay-${S6_ARCH}.tar.xz
+
+# Bundled plugin packages. CI fetches the newest DNS-01 plugin release this
+# build can run into plugins/<os>-<arch> (see the docker-build job), and Nginx
+# UI installs it on the first boot of a node, so DNS-01 certificates keep
+# renewing without a marketplace download.
+ENV NGINX_UI_PLUGIN_BUNDLED_DIR=/usr/local/share/nginx-ui/plugins
+COPY plugins/$TARGETOS-$TARGETARCH/ /usr/local/share/nginx-ui/plugins/
 
 # register nginx service
 COPY resources/docker/nginx.run /etc/s6-overlay/s6-rc.d/nginx/run

@@ -33,6 +33,12 @@
 | IPWhiteList         | NGINX_UI_AUTH_IP_WHITE_LIST         |
 | BanThresholdMinutes | NGINX_UI_AUTH_BAN_THRESHOLD_MINUTES |
 | MaxAttempts         | NGINX_UI_AUTH_MAX_ATTEMPTS          |
+| MFARequired         | NGINX_UI_AUTH_MFA_REQUIRED          |
+| MFARequiredForSSO   | NGINX_UI_AUTH_MFA_REQUIRED_FOR_SSO  |
+
+新安裝的實例預設開啟「要求所有使用者啟用 MFA」。如需關閉，請在首次啟動前設定
+`NGINX_UI_AUTH_MFA_REQUIRED=false`。與其他環境變數一樣，它在每次啟動時都會覆寫 `app.ini`，
+如果之後想在偏好設定中管理此政策，請移除此變數。詳見 [MFA 政策與復原](/guide/mfa#new-installations)（英文）。
 
 ## Casdoor
 
@@ -117,10 +123,13 @@
 
 ## Nginx Log
 
-| 設定                     | 環境變數                                       |
-|-------------------------|-----------------------------------------------|
-| IndexingEnabled | NGINX_UI_NGINX_LOG_INDEXING_ENABLED |
-| IndexPath               | NGINX_UI_NGINX_LOG_INDEX_PATH                |
+| 設定 | 環境變數 |
+|---|---|
+| [IndexingEnabled](./config-nginx-log.md#indexingenabled) | NGINX_UI_NGINX_LOG_INDEXING_ENABLED |
+| [IndexPath](./config-nginx-log.md#indexpath) | NGINX_UI_NGINX_LOG_INDEX_PATH |
+| [IncrementalIndexInterval](./config-nginx-log.md#incrementalindexinterval) | NGINX_UI_NGINX_LOG_INCREMENTAL_INDEX_INTERVAL |
+| [MaxConcurrentIndexTasks](./config-nginx-log.md#maxconcurrentindextasks) | NGINX_UI_NGINX_LOG_MAX_CONCURRENT_INDEX_TASKS |
+| [IndexCustomMMDB](./config-nginx-log.md#indexcustommmdb) | NGINX_UI_NGINX_LOG_INDEX_CUSTOM_MMDB |
 | [GeoMapPath](./config-nginx-log.md#geomappath) | NGINX_UI_NGINX_LOG_GEO_MAP_PATH |
 
 ## Node
@@ -139,6 +148,26 @@
 | BaseUrl | NGINX_UI_OPENAI_BASE_URL |
 | Proxy   | NGINX_UI_OPENAI_PROXY    |
 | Token   | NGINX_UI_OPENAI_TOKEN    |
+
+## Plugin
+
+| 設定 | 環境變數 |
+|---|---|
+| [Enabled](./config-plugin.md#enabled) | NGINX_UI_PLUGIN_ENABLED |
+| [Dir](./config-plugin.md#dir) | NGINX_UI_PLUGIN_DIR |
+| [BundledDir](./config-plugin.md#bundleddir) | NGINX_UI_PLUGIN_BUNDLED_DIR |
+| [DefaultSyncPolicy](./config-plugin.md#defaultsyncpolicy) | NGINX_UI_PLUGIN_DEFAULT_SYNC_POLICY |
+| [MarketplaceEnabled](./config-plugin.md#marketplaceenabled) | NGINX_UI_PLUGIN_MARKETPLACE_ENABLED |
+| [MarketplaceSources](./config-plugin.md#marketplacesources) | NGINX_UI_PLUGIN_MARKETPLACE_SOURCES |
+| [TrustedPublicKeys](./config-plugin.md#trustedpublickeys) | NGINX_UI_PLUGIN_TRUSTED_PUBLIC_KEYS |
+| [AllowCommunityPlugins](./config-plugin.md#allowcommunityplugins) | NGINX_UI_PLUGIN_ALLOW_COMMUNITY_PLUGINS |
+| [AllowUploads](./config-plugin.md#allowuploads) | NGINX_UI_PLUGIN_ALLOW_UPLOADS |
+| [AutoUpdate](./config-plugin.md#autoupdate) | NGINX_UI_PLUGIN_AUTO_UPDATE |
+| [AllowInsecureDownloadURL](./config-plugin.md#allowinsecuredownloadurl) | NGINX_UI_PLUGIN_ALLOW_INSECURE_DOWNLOAD_URL |
+| [DeveloperMode](./config-plugin.md#developermode) | NGINX_UI_PLUGIN_DEVELOPER_MODE |
+| [MemoryLimitMB](./config-plugin.md#memorylimitmb) | NGINX_UI_PLUGIN_MEMORY_LIMIT_MB |
+| [CPUPercent](./config-plugin.md#cpupercent) | NGINX_UI_PLUGIN_CPU_PERCENT |
+| [CgroupRoot](./config-plugin.md#cgrouproot) | NGINX_UI_PLUGIN_CGROUP_ROOT |
 
 ## Terminal
 
@@ -160,6 +189,9 @@
 
 - NGINX_UI_PREDEFINED_USER_NAME
 - NGINX_UI_PREDEFINED_USER_PASSWORD
+
+新安裝的實例（尚未使用過的資料庫）在首次啟動建立此使用者時，Nginx UI 會同時開啟「要求所有使用者啟用 MFA」，
+首次登入時需要先綁定第二因素。設定 `NGINX_UI_AUTH_MFA_REQUIRED=false` 可以關閉。之後的啟動以及既有資料庫不會修改此設定。
 
 ## 透過 SSH 控制宿主機
 

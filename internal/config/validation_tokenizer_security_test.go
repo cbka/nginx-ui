@@ -129,6 +129,7 @@ func setupTokenizerConfDir(t *testing.T) string {
 	settings.NginxSettings.ConfigDir = confDir
 	settings.NginxSettings.ConfigPath = filepath.Join(confDir, "nginx.conf")
 	t.Cleanup(func() { *settings.NginxSettings = previous })
+	useNginxModulesLayout(t)
 	for _, dir := range []string{"conf.d", "sites-available", "streams-available"} {
 		if err := os.MkdirAll(filepath.Join(confDir, dir), 0o755); err != nil {
 			t.Fatal(err)
@@ -152,6 +153,12 @@ func TestTokenizerRejectsHiddenDirectivesInIncludedFiles(t *testing.T) {
 	confDir := setupTokenizerConfDir(t)
 	path := filepath.Join(confDir, "conf.d", "app.conf")
 	for _, tc := range tokenizerAttackCases {
+		// Included files may load the njs and Perl modules (#2087); their
+		// directives stay blocked, and the edited file still may not load
+		// them, which TestTokenizerRejectsHiddenRestrictedDirectives covers.
+		if tc.wantParam == "load_module" {
+			continue
+		}
 		t.Run(tc.name, func(t *testing.T) {
 			included := filepath.Join(confDir, "conf.d", "included.inc")
 			writeIncludeTestFile(t, included, tc.content)
@@ -204,7 +211,7 @@ func TestTokenizerKeepsLegitimateConfigValid(t *testing.T) {
 }
 
 func TestTokenizerKeepsRepositoryFixturesValid(t *testing.T) {
-	setupTokenizerConfDir(t)
+	confDir := setupTokenizerConfDir(t)
 
 	repoRoot := filepath.Join("..", "..")
 	var fixtures []string
@@ -239,6 +246,9 @@ func TestTokenizerKeepsRepositoryFixturesValid(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The fixtures name /etc/nginx, the config directory they are
+			// deployed to; an include outside it would need the step-up.
+			content = []byte(strings.ReplaceAll(string(content), "/etc/nginx", confDir))
 			err = ValidateConfigContentBytes(content)
 			if wantParam, ok := wantRestricted[relative]; ok {
 				requireRestrictedDirectiveError(t, err, wantParam)

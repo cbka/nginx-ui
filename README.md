@@ -23,6 +23,8 @@ Yet another Nginx Web UI, developed by [0xJacky](https://jackyu.cn/), [Hintay](h
 [![Featured｜HelloGitHub](https://abroad.hellogithub.com/v1/widgets/recommend.svg?rid=86f3a8f779934748a34fe6f1b5cd442f&claim_uid=MOFqadzAShCBeQj&theme=small)](https://hellogithub.com/repository/86f3a8f779934748a34fe6f1b5cd442f) [![Plumber Score](https://score.getplumber.io/github.com/0xJacky/nginx-ui.svg)](https://score.getplumber.io/github.com/0xJacky/nginx-ui)
 
 [![Deploy on RainYun](https://rainyun-apps.cn-nb1.rains3.com/materials/deploy-on-rainyun-en.svg)](https://app.rainyun.com/apps/rca/store/8035/nginxui_)
+[![Deploy to ZopDay](https://zop.dev/deploytozopday-inkhard.svg)](https://zop.dev/zopday/app/deploy?image=uozi/nginx-ui:latest&port=9000&name=nginx-ui&utm_source=github&utm_medium=one_click&utm_content=nginx-ui)
+[![Self-host on Simafri](https://www.simafri.com/assets/img/self-host-on-simafri.svg)](https://www.simafri.com/en/guides/self-host-nginx-ui/)
 
 </div>
 
@@ -68,6 +70,16 @@ Your support helps us:
 </a>
 
 Thanks to [JetBrains](https://www.jetbrains.com/?from=nginx-ui) for supporting us with free open source licenses.
+
+### Also by the Author
+
+[uTerm](https://uterm.uozi.com/en/) puts servers, coding agents and your Mac in one app for Mac, iPhone and iPad:
+
+- **Servers**: Ghostty-based SSH terminal, SFTP, commands on several hosts, and port forwarding on Mac.
+- **Coding agents**: continue Claude Code, Codex and Antigravity sessions, and approve Claude's plans in the console.
+- **Remote Mac**: use your Mac's terminals, its desktop or a single window from iPhone or iPad.
+
+Open source under AGPL-3.0. Connecting to hosts and controlling a Mac from iPhone or iPad requires uTerm Pro.
 
 
 ## Stargazers over time
@@ -142,7 +154,8 @@ URL：[https://demo.nginxui.com](https://demo.nginxui.com)
 - **MCP** (Model Context Protocol) provides special interfaces for AI agents to interact with Nginx UI, enabling automated configuration management and service control.
 - One-click deployment and automatic renewal Let's Encrypt certificates.
 - Online editing websites configurations with our self-designed **NgxConfigEditor** which is a user-friendly block editor for nginx configurations or **Ace Code Editor** which supports **LLM Code Completion** and highlighting nginx configuration syntax.
-- Online view Nginx logs
+- View Nginx logs online, with indexed search, a traffic dashboard and visitor maps
+- Plugin system: install signed plugins from the marketplace, an uploaded file or an offline directory, for example the official DNS-01 plugin with the DNS providers for certificates
 - Written in Go and Vue, distribution is a single executable binary.
 - Automatically test configuration file and reload nginx after saving configuration.
 - Web Terminal
@@ -247,6 +260,7 @@ you can easily make the switch.
 1. When using this container for the first time, ensure that the volume mapped to /etc/nginx is empty.
 2. If you want to host static files, you can map directories to container.
 3. If you are upgrading from an older image, see the [Docker WebSocket fix guide](https://nginxui.com/guide/docker-websocket-fix.html) for required `conf.d/nginx-ui.conf` updates.
+4. The image bundles the official DNS-01 plugin and installs it on the first start. Installed plugins are kept in `/etc/nginx-ui/plugins`, so keep `/etc/nginx-ui` on a volume. When upgrading from v2, see [Upgrading to v3](https://nginxui.com/guide/upgrade-v3.html).
 
 <details>
 <summary><b>Deploy with Docker</b></summary>

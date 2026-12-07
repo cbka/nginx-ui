@@ -28,6 +28,18 @@ if [ -z "$binary_mode" ]; then
     fi
 fi
 
+# version.Version is set only by internal/version/version.gen.go, which the
+# release build generates in the "Generate files" step of build.yml. Without
+# it the binary has no --version flag, and the upgrade spec checks that flag.
+if [ "$binary_mode" != "skip" ]; then
+    if command -v go >/dev/null 2>&1; then
+        acme_log "generating internal/version/version.gen.go"
+        GOWORK=off go generate cmd/version/generate.go
+    else
+        acme_log "go is not installed; the image will not report its version"
+    fi
+fi
+
 case "$binary_mode" in
     native)
         acme_log "building nginx-ui-linux-amd64/nginx-ui natively"
@@ -49,6 +61,19 @@ case "$binary_mode" in
         exit 1
         ;;
 esac
+
+# The Dockerfile bundles the official plugins from plugins/<os>-<arch>, which
+# the release build fills with `nginx-ui plugin fetch` (see the docker-build
+# job). Do the same with the binary just built.
+acme_log "fetching the bundled plugins into plugins/linux-amd64"
+rm -rf plugins/linux-amd64
+fetch_plugins='config_dir="$(mktemp -d)" && touch "$config_dir/app.ini" && ./nginx-ui-linux-amd64/nginx-ui --config "$config_dir/app.ini" plugin fetch com.nginxui.dns01 --platform linux-amd64 --out plugins/linux-amd64 >/dev/null'
+if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
+    sh -c "$fetch_plugins"
+else
+    docker run --rm --platform linux/amd64 -v "$REPO_ROOT":/src -w /src golang:1.27-trixie sh -c "$fetch_plugins"
+fi
+ls plugins/linux-amd64 >&2
 
 acme_log "building image $NGINX_UI_IMAGE"
 docker build -f Dockerfile --platform linux/amd64 -t "$NGINX_UI_IMAGE" \

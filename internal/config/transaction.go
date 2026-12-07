@@ -53,7 +53,13 @@ type FileSnapshot struct {
 // never permits an unapplied file to be skipped. A bounded cache avoids growth
 // from repeated create/delete operations. Startup begins without any proof.
 var appliedFilesMutex sync.Mutex
-var appliedFiles = make(map[string][32]byte)
+
+type appliedFileProof struct {
+	hash       [32]byte
+	generation uint64
+}
+
+var appliedFiles = make(map[string]appliedFileProof)
 
 func RecordAppliedFile(path string, content []byte) {
 	appliedFilesMutex.Lock()
@@ -61,7 +67,7 @@ func RecordAppliedFile(path string, content []byte) {
 	if len(appliedFiles) >= 4096 {
 		clear(appliedFiles)
 	}
-	appliedFiles[path] = sha256.Sum256(content)
+	appliedFiles[path] = appliedFileProof{hash: sha256.Sum256(content), generation: nginx.TargetGeneration()}
 }
 
 func invalidateAppliedFiles() {
@@ -76,8 +82,10 @@ func invalidateAppliedFiles() {
 func (snapshot FileSnapshot) IsApplied(path string, content []byte) bool {
 	appliedFilesMutex.Lock()
 	defer appliedFilesMutex.Unlock()
-	hash, known := appliedFiles[path]
-	return known && snapshot.exists && bytes.Equal(snapshot.content, content) && hash == sha256.Sum256(content)
+	proof, known := appliedFiles[path]
+	// Identical paths/content on a different target do not prove that target
+	// applied this file. Any observed target mutation conservatively expires proof.
+	return known && proof.generation == nginx.TargetGeneration() && snapshot.exists && bytes.Equal(snapshot.content, content) && proof.hash == sha256.Sum256(content)
 }
 
 // CaptureFile snapshots the configuration file at path.

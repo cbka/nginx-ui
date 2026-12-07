@@ -9,7 +9,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -172,6 +174,22 @@ func TestNewHTTPHandlerRejectsUnknownOrUndeclaredPlugins(t *testing.T) {
 	}
 }
 
+// socketTempDir returns a temporary directory short enough to hold a unix
+// socket. macOS limits socket paths to 104 bytes and its per-user TMPDIR plus
+// a long test name already exceeds that, so t.TempDir() cannot be used there.
+func socketTempDir(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return t.TempDir()
+	}
+
+	dir, err := os.MkdirTemp("/tmp", "nui-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	return dir
+}
+
 // startUnixHTTPServer runs handler behind a real unix socket in dir, the same
 // layout the http capability expects: "<DataDir>/http.sock".
 func startUnixHTTPServer(t *testing.T, dir string, handler http.HandlerFunc) {
@@ -202,7 +220,7 @@ func newUnixProxyServer(t *testing.T, host HTTPHost) *httptest.Server {
 }
 
 func TestNewHTTPHandlerProxiesToTheUnixSocket(t *testing.T) {
-	dir := t.TempDir()
+	dir := socketTempDir(t)
 
 	var (
 		mu           sync.Mutex
@@ -309,7 +327,7 @@ func TestNewHTTPHandlerUnixProxyReturns503WhenTheSocketIsMissing(t *testing.T) {
 }
 
 func TestNewHTTPHandlerUnixProxyReturns503WithoutASecret(t *testing.T) {
-	dir := t.TempDir()
+	dir := socketTempDir(t)
 	called := make(chan struct{}, 1)
 	startUnixHTTPServer(t, dir, func(http.ResponseWriter, *http.Request) { called <- struct{}{} })
 
@@ -415,7 +433,7 @@ func TestNewHTTPHandlerRPCReturns503OnCallError(t *testing.T) {
 }
 
 func TestNewHTTPHandlerProxiesWebSocketsWithoutHandshakeCredentials(t *testing.T) {
-	dir := t.TempDir()
+	dir := socketTempDir(t)
 
 	queries := make(chan string, 1)
 	secrets := make(chan []string, 1)
@@ -457,7 +475,7 @@ func TestNewHTTPHandlerProxiesWebSocketsWithoutHandshakeCredentials(t *testing.T
 }
 
 func TestNewHTTPHandlerKeepsQueryOfPlainRequests(t *testing.T) {
-	dir := t.TempDir()
+	dir := socketTempDir(t)
 
 	queries := make(chan string, 1)
 	startUnixHTTPServer(t, dir, func(w http.ResponseWriter, r *http.Request) {
@@ -493,15 +511,17 @@ func TestPluginNeverReceivesSecureSessionCredential(t *testing.T) {
 // TestNewHTTPHandlerRPCStripsHandshakeCredentials checks that the rpc fallback
 // withholds the host's handshake credentials and node selector from the query
 // of an upgrade, as the unix proxy does, and keeps the query of a plain
-// request, which belongs to the plugin.
+// request, which belongs to the plugin, except host secure-session credentials.
 func TestNewHTTPHandlerRPCStripsHandshakeCredentials(t *testing.T) {
 	cases := []struct {
 		name    string
 		upgrade bool
+		query   string
 		want    string
 	}{
-		{"upgrade", true, "room=1"},
-		{"plain request", false, "token=mine&x_node_id=3&room=1"},
+		{"upgrade", true, "token=secret&X-Secure-Session-ID=secure-session&x_node_id=3&room=1", "room=1"},
+		{"plain request", false, "token=mine&x_node_id=3&room=1", "token=mine&x_node_id=3&room=1"},
+		{"plain request with host credentials", false, "token=mine&X-Secure-Session-ID=secret&secure_session=secret2&x_node_id=3&room=1", "room=1&token=mine&x_node_id=3"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -509,11 +529,7 @@ func TestNewHTTPHandlerRPCStripsHandshakeCredentials(t *testing.T) {
 			caller.results[protocol.MethodHTTPHandle] = protocol.HTTPHandleResult{Status: http.StatusOK}
 			host := &fakeHTTPHost{info: enabledInfo(), manifest: httpManifest("rpc"), caller: caller}
 
-			query := "token=mine&x_node_id=3&room=1"
-			if tc.upgrade {
-				query = "token=secret&X-Secure-Session-ID=secure-session&x_node_id=3&room=1"
-			}
-			c, _ := newHTTPTestContext(http.MethodGet, "/api/plugins/official.http/http/events?"+query,
+			c, _ := newHTTPTestContext(http.MethodGet, "/api/plugins/official.http/http/events?"+tc.query,
 				nil, "official.http", "/events")
 			if tc.upgrade {
 				c.Request.Header.Set("Connection", "Upgrade")

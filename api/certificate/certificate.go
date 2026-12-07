@@ -67,7 +67,7 @@ func Transformer(certModel *model.Cert) (certificate *APICertificate) {
 	var sslCertificationBytes, sslCertificationKeyBytes []byte
 	var certificateInfo *cert.Info
 	if certModel.SSLCertificatePath != "" &&
-		helper.IsUnderDirectory(certModel.SSLCertificatePath, nginx.GetConfPath()) {
+		nginx.IsUnderDirectory(certModel.SSLCertificatePath, nginx.GetConfPath()) {
 		if _, err := nginx.Stat(certModel.SSLCertificatePath); err == nil {
 			sslCertificationBytes, _ = nginx.ReadFile(certModel.SSLCertificatePath)
 			if !cert.IsCertificate(string(sslCertificationBytes)) {
@@ -79,7 +79,7 @@ func Transformer(certModel *model.Cert) (certificate *APICertificate) {
 	}
 
 	if certModel.SSLCertificateKeyPath != "" &&
-		helper.IsUnderDirectory(certModel.SSLCertificateKeyPath, nginx.GetConfPath()) {
+		nginx.IsUnderDirectory(certModel.SSLCertificateKeyPath, nginx.GetConfPath()) {
 		if _, err := nginx.Stat(certModel.SSLCertificateKeyPath); err == nil {
 			sslCertificationKeyBytes, _ = nginx.ReadFile(certModel.SSLCertificateKeyPath)
 			if !cert.IsPrivateKey(string(sslCertificationKeyBytes)) {
@@ -427,21 +427,13 @@ func persistCertificateFingerprint(certModel *model.Cert) {
 }
 
 // cleanupSelfSignedCertFiles removes the certificate and key files of a
-// deleted self-signed record in local, container and mounted modes. Remote
-// SFTP or unknown target modes keep files untouched. Only files strictly inside
+// deleted self-signed record from the nginx target filesystem, so it works the
+// same in local, container, mounted and SFTP modes. Only files strictly inside
 // the ssl directory are removed. Their directory goes too only when nginx-ui
 // generated it for this record and nothing else is left in it, so the ssl
 // directory itself and directories shared with other certificates stay.
 func cleanupSelfSignedCertFiles(certModel *model.Cert) {
 	if certModel.AutoCert != model.AutoCertSelfSigned {
-		return
-	}
-
-	// This backport retains local containment. Never apply it to a remote
-	// filesystem: target-aware containment remains a separate change.
-	remote, err := nginx.UsesSFTPTarget()
-	if err != nil || remote {
-		logger.Warnf("self-signed certificate files kept for id %d: target containment unavailable", certModel.ID)
 		return
 	}
 
@@ -477,7 +469,7 @@ func isSelfSignedFileInSSLDir(path, sslDir string) bool {
 		return false
 	}
 	path = filepath.Clean(path)
-	if path == sslDir || !helper.IsUnderDirectory(path, sslDir) {
+	if path == sslDir || !nginx.IsUnderDirectory(path, sslDir) {
 		return false
 	}
 	info, err := nginx.Lstat(path)

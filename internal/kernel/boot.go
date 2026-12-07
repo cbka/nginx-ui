@@ -24,6 +24,7 @@ import (
 	"github.com/0xJacky/Nginx-UI/internal/helper"
 	"github.com/0xJacky/Nginx-UI/internal/ingress"
 	"github.com/0xJacky/Nginx-UI/internal/mcp"
+	"github.com/0xJacky/Nginx-UI/internal/nginx_log"
 	"github.com/0xJacky/Nginx-UI/internal/nodeauth"
 	"github.com/0xJacky/Nginx-UI/internal/passkey"
 	"github.com/0xJacky/Nginx-UI/internal/plugin"
@@ -76,6 +77,7 @@ func Boot(ctx context.Context) {
 			cache.Init(ctx)
 		},
 		CheckAndCleanupOTA,
+		WarnOfficialDockerEnvMissing,
 	}
 
 	syncs := []func(ctx context.Context){
@@ -106,8 +108,6 @@ func InitAfterDatabase(ctx context.Context) {
 		// Before cert.InitRegister, so plugin provided DNS-01 providers are
 		// already registered when the certificate registry builds itself.
 		plugin.Init,
-		// Drops the old log index table once the log analytics plugin took it over.
-		plugin.CleanupLegacyLogAnalytics,
 		initPluginCapabilities,
 	}
 
@@ -121,6 +121,7 @@ func InitAfterDatabase(ctx context.Context) {
 		analytic.RetrieveNodesStatus,
 		passkey.Init,
 		mcp.Init,
+		nginx_log.InitializeServices,
 		user.InitTokenCache,
 		ingress.Start,
 	}
@@ -246,6 +247,16 @@ func InitJsExtensionType() {
 	// Hack: fix wrong Content Type of .js file on some OS platforms
 	// See https://github.com/golang/go/issues/32350
 	_ = mime.AddExtensionType(".js", "text/javascript; charset=utf-8")
+}
+
+// WarnOfficialDockerEnvMissing tells the operator that the container lost the
+// environment of the official image. Nginx UI still detects the image, but the
+// same platform setting may drop other variables the image relies on.
+func WarnOfficialDockerEnvMissing() {
+	if helper.OfficialDockerEnvMissing() {
+		logger.Warn("NGINX_UI_OFFICIAL_DOCKER is not set although this is the official Nginx UI image; " +
+			"the container platform (for example an ECS/Fargate task definition) may be overriding the image environment")
+	}
 }
 
 // CheckAndCleanupOTA Check and cleanup OTA update temporary containers

@@ -6,7 +6,7 @@ import { useMFAManagement } from '@/components/TwoFA/useMFAManagement'
 import { useGlobalApp } from '@/composables/useGlobalApp'
 import { isTwoFactorCancelled, translateError } from '@/lib/http/error'
 import { normalizeHttpError } from '@/lib/http/normalizeError'
-import { useSettingsStore } from '@/pinia'
+import { useSettingsStore, useUserStore } from '@/pinia'
 import { collectChangedPaths, copyPaths } from '@/utils/changedPaths'
 import { tabSettingsSections } from '../sections'
 
@@ -132,6 +132,8 @@ const useSystemSettingsStore = defineStore('systemSettings', () => {
     nginx_log: {
       indexing_enabled: false,
       index_path: '',
+      index_custom_mmdb: '',
+      geo_map_path: '',
     },
     node: {
       name: '',
@@ -325,6 +327,10 @@ const useSystemSettingsStore = defineStore('systemSettings', () => {
         failed.forEach(result => message.error(result.error!))
         return
       }
+
+      // The reminder for accounts without a second factor follows the policy.
+      if (hasMFAPolicyChanged)
+        void useUserStore().refreshTwoFAStatus()
 
       const settingsStore = useSettingsStore()
       const { server_name } = storeToRefs(settingsStore)

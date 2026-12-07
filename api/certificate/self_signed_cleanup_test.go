@@ -151,6 +151,48 @@ func TestCleanupSelfSignedCertFilesRemovesGeneratedDirectory(t *testing.T) {
 	assertTargetExists(t, sslDir, siblingDirCert)
 }
 
+// TestCleanupSelfSignedCertFilesKeepsRemoteSSLDirectory repeats the ssl
+// directory case on a target that is not the local disk, as in SFTP mode.
+func TestCleanupSelfSignedCertFilesKeepsRemoteSSLDirectory(t *testing.T) {
+	useRemoteCertAPITarget(t)
+	sslDir := filepath.Join(remoteCertAPIConfDir, "ssl")
+	certPath := filepath.Join(sslDir, "fullchain.cer")
+	keyPath := filepath.Join(sslDir, "private.key")
+	siblingCert := filepath.Join(sslDir, "other.example.com.pem")
+	writeTargetFiles(t, certPath, keyPath, siblingCert)
+
+	cleanupSelfSignedCertFiles(&model.Cert{
+		Model:                 model.Model{ID: 7},
+		AutoCert:              model.AutoCertSelfSigned,
+		SSLCertificatePath:    certPath,
+		SSLCertificateKeyPath: keyPath,
+	})
+
+	assertTargetExists(t, sslDir, siblingCert, remoteCertAPILink)
+	assertTargetMissing(t, certPath, keyPath)
+}
+
+// TestCleanupSelfSignedCertFilesRemovesRemoteGeneratedDirectory covers the
+// normal case on a target that is not the local disk.
+func TestCleanupSelfSignedCertFilesRemovesRemoteGeneratedDirectory(t *testing.T) {
+	useRemoteCertAPITarget(t)
+	sslDir := filepath.Join(remoteCertAPIConfDir, "ssl")
+	certDir := filepath.Join(sslDir, "example.com_7")
+	certPath := filepath.Join(certDir, "fullchain.cer")
+	keyPath := filepath.Join(certDir, "private.key")
+	writeTargetFiles(t, certPath, keyPath)
+
+	cleanupSelfSignedCertFiles(&model.Cert{
+		Model:                 model.Model{ID: 7},
+		AutoCert:              model.AutoCertSelfSigned,
+		SSLCertificatePath:    certPath,
+		SSLCertificateKeyPath: keyPath,
+	})
+
+	assertTargetMissing(t, certDir)
+	assertTargetExists(t, sslDir)
+}
+
 // TestRemoveCertKeepsSSLDirectoryForSelfSignedRecord deletes, through the
 // API, a self-signed record whose paths were edited to point directly into
 // the ssl directory, and checks that the other certificates there survive.
@@ -184,26 +226,6 @@ func TestRemoveCertKeepsSSLDirectoryForSelfSignedRecord(t *testing.T) {
 
 	assertTargetExists(t, sslDir, siblingCert, siblingKey)
 	assertTargetMissing(t, certPath, keyPath)
-}
-
-// Remote and unknown access modes must not mix local containment with remote removal.
-func TestCleanupSelfSignedCertFilesKeepsUnsupportedTargetFiles(t *testing.T) {
-	for _, mode := range []string{settings.HostAccessModeSFTP, "unknown"} {
-		t.Run(mode, func(t *testing.T) {
-			sslDir := useLocalSSLDir(t)
-			certPath, keyPath := filepath.Join(sslDir, "fullchain.cer"), filepath.Join(sslDir, "private.key")
-			writeTargetFiles(t, certPath, keyPath)
-			settings.NginxSettings.HostMode = settings.HostModeSSH
-			settings.NginxSettings.HostAccessMode = mode
-			cleanupSelfSignedCertFiles(&model.Cert{Model: model.Model{ID: 7}, AutoCert: model.AutoCertSelfSigned, SSLCertificatePath: certPath, SSLCertificateKeyPath: keyPath})
-			// Check directly on local disk: asking nginx.Stat here would attempt SFTP.
-			for _, path := range []string{certPath, keyPath} {
-				if _, err := os.Stat(path); err != nil {
-					t.Fatalf("unsupported target changed local file: %v", err)
-				}
-			}
-		})
-	}
 }
 
 func TestCleanupSelfSignedCertFilesKeepsEscapingSymlink(t *testing.T) {

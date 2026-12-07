@@ -62,6 +62,13 @@ You can obtain it in different ways depending on how you installed Nginx UI:
 
 The secret is only valid during the first-run setup window and will be removed after setup completes or expires.
 
+### Two-factor authentication on the first sign-in
+
+The install wizard turns on **Require MFA for all users** by default. After installation, the first
+sign-in asks you to set up a TOTP authenticator app and shows recovery codes. Save them
+somewhere outside Nginx UI. To skip this, turn the switch off in the wizard or set
+`NGINX_UI_AUTH_MFA_REQUIRED=false`. See [MFA policy and recovery](./mfa#new-installations).
+
 ## Install with Homebrew
 
 For macOS and Linux users, you can install Nginx UI using Homebrew, which provides the easiest installation experience.
@@ -164,6 +171,9 @@ docker run -dit \
 
 In this example, port `80` and `443` of the container are mapped to port `8080` and `8443` of the host respectively.
 You need to visit `http://<your_server_ip>:8080` to access Nginx UI.
+
+The image bundles the official DNS-01 plugin and installs it on the first start. Installed plugins are kept in
+`/etc/nginx-ui/plugins`, so keep `/etc/nginx-ui` on a volume as in the example. See [Upgrading to v3](./upgrade-v3.md).
 
 ## Run Executable Directly
 

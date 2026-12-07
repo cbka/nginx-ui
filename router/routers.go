@@ -16,6 +16,7 @@ import (
 	dnsapi "github.com/0xJacky/Nginx-UI/api/dns"
 	"github.com/0xJacky/Nginx-UI/api/event"
 	"github.com/0xJacky/Nginx-UI/api/external_notify"
+	"github.com/0xJacky/Nginx-UI/api/geolite"
 	"github.com/0xJacky/Nginx-UI/api/host"
 	"github.com/0xJacky/Nginx-UI/api/ingress"
 	"github.com/0xJacky/Nginx-UI/api/license"
@@ -89,6 +90,7 @@ func InitRouter() {
 		public.InitRouter(root)
 		crypto.InitPublicRouter(root)
 		user.InitAuthRouter(root)
+		nginxLog.InitPublicRouter(root)
 
 		system.InitPublicRouter(root)
 		backup.InitRouter(root)
@@ -196,6 +198,7 @@ var ProxiedRouters = []func(*gin.RouterGroup){
 	nginxLog.InitRouter,
 	upstream.InitHTTPRouter,
 	ingress.InitRouter,
+	func(g *gin.RouterGroup) { g.GET("/geolite/status", geolite.GetStatus) },
 }
 
 // ProxiedWebSocketRouters are mounted behind AuthRequiredWS and ProxyWs, with
@@ -210,4 +213,5 @@ var ProxiedWebSocketRouters = []func(*gin.RouterGroup){
 	system.InitWebSocketRouter,
 	nginx.InitWebSocketRouter,
 	cluster.InitWebSocketRouter,
+	func(w *gin.RouterGroup) { w.GET("/geolite/download", geolite.DownloadGeoLiteDB) },
 }

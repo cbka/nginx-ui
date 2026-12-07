@@ -13,4 +13,3 @@ func isDeviceDifferent(path string) bool {
 func isInMountTable(path string) bool {
 	return false
 }
-

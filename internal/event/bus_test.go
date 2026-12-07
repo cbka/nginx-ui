@@ -206,11 +206,11 @@ func TestGetEventBusReturnsSingleton(t *testing.T) {
 func TestPackagePublishUsesGlobalBus(t *testing.T) {
 	hub := installGlobalHub(t)
 
-	Publish(Event{Type: TypeProcessingStatus, Data: ProcessingStatusData{IndexScanning: false}})
+	Publish(Event{Type: TypeProcessingStatus, Data: ProcessingStatusData{IndexScanning: true}})
 
 	assert.Equal(t, []recordedMessage{{
 		event: string(TypeProcessingStatus),
-		data:  ProcessingStatusData{IndexScanning: false},
+		data:  ProcessingStatusData{IndexScanning: true},
 	}}, hub.snapshot())
 }
 

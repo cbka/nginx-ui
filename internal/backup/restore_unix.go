@@ -13,15 +13,15 @@ import (
 // isDeviceDifferent checks if path is on a different device than its parent
 func isDeviceDifferent(path string) bool {
 	var pathStat, parentStat syscall.Stat_t
-	
+
 	if syscall.Stat(path, &pathStat) != nil {
 		return false
 	}
-	
+
 	if syscall.Stat(filepath.Dir(path), &parentStat) != nil {
 		return false
 	}
-	
+
 	return pathStat.Dev != parentStat.Dev
 }
 
@@ -35,7 +35,7 @@ func isInMountTable(path string) bool {
 
 	cleanPath := filepath.Clean(path)
 	scanner := bufio.NewScanner(file)
-	
+
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
 		if len(fields) >= 2 && unescapeOctal(fields[1]) == cleanPath {
@@ -45,4 +45,3 @@ func isInMountTable(path string) bool {
 
 	return false
 }
-

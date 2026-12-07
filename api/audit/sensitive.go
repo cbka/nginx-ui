@@ -38,6 +38,10 @@ var (
 // a remote node are answered by the proxy middleware before any handler runs,
 // and the proxied response still passes through the local audit log.
 var sensitiveRoutes = map[string]routeRedaction{
+	// A batch validation error can quote configuration from the original POST.
+	// The poll request has no file names for the conditional redaction check.
+	"GET /api/config_sync_batch/:id": redactResponse,
+
 	// Accounts and session tokens.
 	"POST /api/user/password": redactRequest,
 	"POST /api/users":         redactRequest,
@@ -125,6 +129,9 @@ var sensitiveRoutes = map[string]routeRedaction{
 	// Plugin settings carry secret fields in plain text on write. The answer
 	// holds the redaction placeholder instead.
 	"POST /api/plugins/:id/settings": redactRequest,
+	// A settings test carries the same values. Its answer is scrubbed of the
+	// secrets by the host, it is redacted here as well.
+	"POST /api/plugins/:id/settings/test": redactBoth,
 
 	// The forms of plugin backed features hold credentials under names the
 	// plugin picks, so the field name check cannot be relied on.

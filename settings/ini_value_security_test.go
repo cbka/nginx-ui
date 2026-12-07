@@ -71,11 +71,6 @@ func TestUpdateRejectsValueThatCannotBeStored(t *testing.T) {
 		"adds a key to its own section":    "x\"\"\"\nTestConfigCmd = update-marker\nz = \"\"\"",
 		"leaves an unparsable line":        "\"\"\"\n",
 		"swallows the next key":            `C:\maintenance\`,
-		// ini.v1 writes these verbatim, then strips surrounding quotes or
-		// interprets a leading triple quote as a multiline delimiter.
-		"strips surrounding double quotes": `"quoted"`,
-		"strips surrounding single quotes": `'single'`,
-		"opens a multiline quoted value":   `"""leading`,
 	}
 
 	for name, value := range values {
@@ -112,6 +107,33 @@ func TestUpdateRejectsValueThatCannotBeStored(t *testing.T) {
 			assert.Equal(t, "other.example.com", conf.Section("nginx").Key("MaintenanceHost").String())
 			assert.Equal(t, []string{"saved-start-cmd"}, conf.Section("terminal").Key("StartCmd").ValueWithShadows())
 			assert.Equal(t, []string{"saved-test-cmd"}, conf.Section("nginx").Key("TestConfigCmd").ValueWithShadows())
+		})
+	}
+}
+
+// Values escaped by ini.v1 1.68 must survive both the initial update and
+// an unrelated later save, without adding shadow keys or changing commands.
+func TestUpdatePreservesQuoteValues(t *testing.T) {
+	for _, value := range []string{`"quoted"`, `'single'`, `"""leading`} {
+		t.Run(value, func(t *testing.T) {
+			confPath := useTempConf(t)
+			NginxSettings.TestConfigCmd = "saved-test-cmd"
+			TerminalSettings.StartCmd = "saved-start-cmd"
+			require.NoError(t, Save())
+			require.NoError(t, Update(func() { NginxSettings.MaintenanceTemplate = value }))
+			for pass := 0; pass < 2; pass++ {
+				conf, err := ini.LoadSources(confLoadOptions, confPath)
+				require.NoError(t, err)
+				assert.Equal(t, value, conf.Section("nginx").Key("MaintenanceTemplate").String())
+				assert.Equal(t, value, NginxSettings.MaintenanceTemplate)
+				assert.Equal(t, []string{"saved-test-cmd"}, conf.Section("nginx").Key("TestConfigCmd").ValueWithShadows())
+				assert.Equal(t, []string{"saved-start-cmd"}, conf.Section("terminal").Key("StartCmd").ValueWithShadows())
+				assert.Equal(t, "saved-test-cmd", NginxSettings.TestConfigCmd)
+				assert.Equal(t, "saved-start-cmd", TerminalSettings.StartCmd)
+				if pass == 0 {
+					require.NoError(t, Update(func() { NginxSettings.MaintenanceHost = "other.example.com" }))
+				}
+			}
 		})
 	}
 }

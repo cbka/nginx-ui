@@ -176,20 +176,20 @@ func fixCompletionIndentation(completion string, baseIndent string) string {
 
 	for i := 1; i < len(lines); i++ {
 		line := lines[i]
-		
+
 		// Skip empty lines
 		if strings.TrimSpace(line) == "" {
 			result = append(result, "")
 			continue
 		}
-		
+
 		// Remove any existing indentation and apply base indentation
 		trimmedLine := strings.TrimLeft(line, " \t")
-		
+
 		// For Nginx config, determine appropriate indentation level
 		indentLevel := getIndentLevel(trimmedLine, baseIndent)
-		
-		result = append(result, baseIndent + indentLevel + trimmedLine)
+
+		result = append(result, baseIndent+indentLevel+trimmedLine)
 	}
 
 	return strings.Join(result, "\n")
@@ -201,7 +201,7 @@ func getIndentLevel(line string, baseIndent string) string {
 	if strings.HasPrefix(strings.TrimSpace(line), "}") {
 		return ""
 	}
-	
+
 	// For regular directives inside blocks, add one level of indentation
 	return "    " // 4 spaces for one indent level
 }

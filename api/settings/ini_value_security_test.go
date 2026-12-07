@@ -263,36 +263,31 @@ func TestSaveSettingsSectionKeepsUnstorableValueItDidNotSet(t *testing.T) {
 	assert.Equal(t, `C:\nginx\conf\`, appsettings.NginxSettings.ConfigDir)
 }
 
-// These values are not faithful roundtrips with the current ini.v1 writer:
-// surrounding quotes are stripped on reload, while a leading triple quote
-// opens a multiline value. Keep the production roundtrip guard strict.
-func TestSaveSettingsSectionRejectsQuoteValuesTheWriterCannotPreserve(t *testing.T) {
+// ini.v1 1.68 escapes surrounding quotes and leading triple quotes. Verify
+// acceptance preserves the exact value and cannot change neighboring commands.
+func TestSaveSettingsSectionPreservesQuoteValues(t *testing.T) {
 	for _, value := range []string{`"quoted"`, `'single'`, `"""leading`} {
 		t.Run(value, func(t *testing.T) {
 			confPath := useTempSettingsFile(t)
 			keepNginxAndTerminalSettings(t)
-			appsettings.NginxSettings.MaintenanceTemplate = "maintenance.html"
 			appsettings.NginxSettings.TestConfigCmd = "saved-test-cmd"
 			appsettings.TerminalSettings.StartCmd = "saved-start-cmd"
 			require.NoError(t, appsettings.Save())
-			before, err := os.ReadFile(confPath)
-			require.NoError(t, err)
-
 			w := postSection(t, "nginx", jsonBody(t, map[string]string{"maintenance_template": value}))
-			requireUnstorableValueError(t, w, "nginx.MaintenanceTemplate")
-			after, err := os.ReadFile(confPath)
-			require.NoError(t, err)
-			assert.Equal(t, string(before), string(after))
-			assert.Equal(t, "maintenance.html", appsettings.NginxSettings.MaintenanceTemplate)
-			assert.Equal(t, "saved-test-cmd", appsettings.NginxSettings.TestConfigCmd)
-			assert.Equal(t, "saved-start-cmd", appsettings.TerminalSettings.StartCmd)
-
-			w = postSection(t, "nginx", `{"maintenance_template":"other.html"}`)
 			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-			conf := loadWrittenSettings(t, confPath)
-			assert.Equal(t, "other.html", conf.Section("nginx").Key("MaintenanceTemplate").String())
-			assert.Equal(t, []string{"saved-test-cmd"}, conf.Section("nginx").Key("TestConfigCmd").ValueWithShadows())
-			assert.Equal(t, []string{"saved-start-cmd"}, conf.Section("terminal").Key("StartCmd").ValueWithShadows())
+			for pass := 0; pass < 2; pass++ {
+				conf := loadWrittenSettings(t, confPath)
+				assert.Equal(t, value, conf.Section("nginx").Key("MaintenanceTemplate").String())
+				assert.Equal(t, value, appsettings.NginxSettings.MaintenanceTemplate)
+				assert.Equal(t, []string{"saved-test-cmd"}, conf.Section("nginx").Key("TestConfigCmd").ValueWithShadows())
+				assert.Equal(t, []string{"saved-start-cmd"}, conf.Section("terminal").Key("StartCmd").ValueWithShadows())
+				assert.Equal(t, "saved-test-cmd", appsettings.NginxSettings.TestConfigCmd)
+				assert.Equal(t, "saved-start-cmd", appsettings.TerminalSettings.StartCmd)
+				if pass == 0 {
+					w = postSection(t, "nginx", `{"maintenance_host":"other.example.com"}`)
+					require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+				}
+			}
 		})
 	}
 }

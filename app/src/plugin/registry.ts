@@ -12,11 +12,13 @@ import type { PluginManifest, WebappEntry } from '@/api/plugin'
 import { http } from '@uozi-admin/request'
 import axios from 'axios'
 import { localizedPluginName } from '@/api/plugin'
+import { listDnsCredentials } from '@/components/DnsCredentialEditor/listDnsCredentials'
 import gettext from '@/gettext'
 import { applyAuthHeaders } from '@/lib/http/interceptors'
 import { useSettingsStore, useUserStore } from '@/pinia'
 import router from '@/routes'
 import { chunkLoader } from './chunks'
+import { coreHttpFor } from './coreHttp'
 import { pluginRequestPath } from './request'
 import { trackPluginRoute } from './routeRemovers'
 import { usePluginStore } from './store'
@@ -145,7 +147,7 @@ export function createRegistry(
         : http[method](url, body, config)
     },
     wsUrl,
-    coreHttp: http,
+    coreHttp: coreHttpFor(pluginId, manifest.permissions, http, { listDnsCredentials }),
     manifest,
     host,
   }
