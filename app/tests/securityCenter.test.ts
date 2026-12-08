@@ -136,7 +136,12 @@ describe('event-derived rule scope', () => {
       path: '/search?q=foo',
       parameter: 'ARGS:q',
     }
-    expect(exceptionFromEvent(event)).toEqual({ rule_id: 942100, path: '/search', parameter: 'q' })
+    expect(exceptionFromEvent(event)).toEqual({
+      rule_id: 942100,
+      path: '/search',
+      collection: 'ARGS',
+      parameter: 'q',
+    })
     expect(validException(exceptionFromEvent(event))).toBe(true)
     expect(validException(exceptionFromEvent({ ...event, parameter: 'REQUEST_HEADERS:Cookie' }))).toBe(false)
   })

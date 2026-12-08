@@ -4,7 +4,7 @@ import security from '@/api/security_center'
 import { getErrorMessage, useSettingsStore } from '@/runtime'
 import { canManageSecurity, parseExcludedRules } from './normalize'
 import SecurityTemplates from './SecurityTemplates.vue'
-import { canSyncSavedPolicy, exceptionFromEvent, inheritedSitePolicy, validAllowlistDraft, validExactPath, validException, validSitePolicy } from './sitePolicy'
+import { canSyncSavedPolicy, exceptionCollection, exceptionFromEvent, exceptionTarget, inheritedSitePolicy, selectExceptionCollection, validAllowlistDraft, validExactPath, validException, validSitePolicy } from './sitePolicy'
 
 const props = defineProps<{ name: string, draft?: { event: SecurityEvent, action: 'exception' | 'block' } }>()
 const emit = defineEmits<{ busy: [value: boolean], dirty: [value: boolean] }>()
@@ -110,7 +110,7 @@ async function load() {
         const path = props.draft.event.path?.split('?')[0] || ''
         blockedPaths.value = [...policy.value.blocked_paths, path].join('\n')
       }
-      resultText.value = $gettext('Event-based draft prepared. Review the website, exact path and parameter below. Nothing has been applied yet.')
+      resultText.value = $gettext('Event-based draft prepared. Review the website, exact path, source and name below. Nothing has been applied yet.')
     }
   }
   catch (e) {
@@ -374,7 +374,7 @@ watch(() => props.name, () => {
         </AFormItem>
         <h3>{{ $gettext('Scoped rule exceptions') }}</h3>
         <p class="muted">
-          {{ $gettext('Eine Ausnahme überspringt nur die gewählte Regel im angegebenen Bereich. Pfad und Parameter zusammen begrenzen sie am stärksten. Alle anderen Regeln bleiben aktiv. Nur nach Prüfung eines legitimen, fälschlich erkannten Aufrufs verwenden.') }}
+          {{ $gettext('Eine Ausnahme überspringt nur die gewählte Regel im angegebenen Bereich. Pfad und ein einzelner Parameter oder Cookie zusammen begrenzen sie am stärksten. Alle anderen Regeln bleiben aktiv. Nur nach Prüfung eines legitimen, fälschlich erkannten Aufrufs verwenden.') }}
         </p>
         <div v-for="(exception, index) in policy.exceptions" :key="index" class="exception-row">
           <div class="policy-grid">
@@ -384,21 +384,33 @@ watch(() => props.name, () => {
             <AFormItem :label="$gettext('Exact path (optional)')" :help="$gettext('Nur dieser exakte Pfad, ohne Domain oder ?Suchparameter. Keine Platzhalter. Leer: der angegebene Parameter ist auf allen Pfaden ausgenommen.')">
               <AInput v-model:value="exception.path" placeholder="/api/search" :maxlength="512" />
             </AFormItem>
-            <AFormItem :label="$gettext('Anfrageparameter (ARGS, optional)')" :help="$gettext('Name eines von ModSecurity als ARGS erkannten URL- oder Formularparameters, z. B. q. Kein Wert, kein ARGS:-Präfix und kein HTTP-Header. Leer: die Regel wird am angegebenen Pfad vollständig ausgenommen.')">
-              <AInput v-model:value="exception.parameter" placeholder="q" :maxlength="100" />
+            <AFormItem :label="$gettext('Quelle der Ausnahme')" :help="$gettext('ARGS prüft URL- und Formularparameter; REQUEST_COOKIES prüft einen einzelnen Cookie. Nur exakter Pfad nimmt dagegen die ganze Regel an diesem Pfad aus. HTTP-Header und andere Quellen werden hier nicht unterstützt.')">
+              <ASelect
+                :value="exceptionCollection(exception)"
+                :options="[
+                  ...(exceptionCollection(exception) === 'UNKNOWN' ? [{ value: 'UNKNOWN', label: $gettext('Unbekannte Quelle – bitte ausdrücklich auswählen'), disabled: true }] : []),
+                  { value: 'ARGS', label: $gettext('URL-/Formularparameter (ARGS)') },
+                  { value: 'REQUEST_COOKIES', label: $gettext('Einzelner Cookie (REQUEST_COOKIES)') },
+                  { value: '', label: $gettext('Nur exakter Pfad (alle Regelziele)') },
+                ]"
+                @change="value => selectExceptionCollection(exception, String(value))"
+              />
+            </AFormItem>
+            <AFormItem v-if="exceptionCollection(exception)" :label="exceptionCollection(exception) === 'REQUEST_COOKIES' ? $gettext('Cookie-Name') : $gettext('Parametername')" :help="$gettext('Nur den Namen eingeben, z. B. AspNetCore.Cookies oder q. Kein Wert, kein ARGS:- oder REQUEST_COOKIES:-Präfix, keine Platzhalter. Für einen Cookie oben REQUEST_COOKIES auswählen. Name und Groß-/Kleinschreibung genau aus dem Ereignis übernehmen.')">
+              <AInput v-model:value="exception.parameter" :placeholder="exceptionCollection(exception) === 'REQUEST_COOKIES' ? 'AspNetCore.Cookies' : 'q'" :maxlength="100" />
             </AFormItem>
           </div>
           <p v-if="!validException(exception)" class="invalid">
-            {{ $gettext('Enter a CRS rule ID and at least one valid exact path or ARGS parameter. Quotes, query strings and configuration directives are not allowed.') }}
+            {{ $gettext('CRS-Regel-ID und eine unterstützte Quelle angeben. ARGS und REQUEST_COOKIES benötigen einen einzelnen Namen ohne Präfix. Eine Ausnahme ohne Namen benötigt einen exakten Pfad. Unbekannte Quellen, Anführungszeichen und Regeltext sind nicht erlaubt.') }}
           </p>
           <p v-else class="muted">
-            {{ $gettext('Draft scope') }}: {{ name }} · {{ $gettext('Rule') }} {{ exception.rule_id }} · {{ exception.path || $gettext('All paths') }} · {{ exception.parameter ? `ARGS:${exception.parameter}` : $gettext('All rule targets') }}
+            {{ $gettext('Draft scope') }}: {{ name }} · {{ $gettext('Rule') }} {{ exception.rule_id }} · {{ exception.path || $gettext('All paths') }} · {{ exceptionTarget(exception) || $gettext('All rule targets') }}
           </p>
           <AButton size="small" :disabled="saving || state.replica || syncing" @click="policy.exceptions.splice(index, 1)">
             {{ $gettext('Remove from draft') }}
           </AButton>
         </div>
-        <AButton :disabled="saving || state.replica || syncing || policy.exceptions.length >= 100" @click="policy.exceptions.push({ rule_id: 0, path: '', parameter: '' })">
+        <AButton :disabled="saving || state.replica || syncing || policy.exceptions.length >= 100" @click="policy.exceptions.push({ rule_id: 0, path: '', collection: 'ARGS', parameter: '' })">
           {{ $gettext('Add scoped exception') }}
         </AButton>
         <h3>{{ $gettext('Custom exact-path block rules') }}</h3>
