@@ -1,6 +1,6 @@
 module github.com/0xJacky/Nginx-UI
 
-go 1.27.4
+go 1.27.5
 
 require (
 	aead.dev/minisign v0.3.0
