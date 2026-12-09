@@ -66,6 +66,8 @@ export interface SecuritySite {
 }
 
 export interface RuleException {
+  // Empty preserves legacy ARGS/path-only behavior; invalid drafts stay local.
+  collection?: string
   rule_id: number
   path?: string
   parameter?: string

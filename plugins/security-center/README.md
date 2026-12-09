@@ -96,3 +96,22 @@ update the runtime before installing the plugin. Saved site policies and their
 source defaults carry both lists through normal peer synchronization. Upgrading
 with empty lists preserves legacy replica hashes. No addresses are exempted by
 installing the update.
+
+### Scoped rule exceptions (0.3.9)
+
+Select **ARGS** for a URL/form parameter or **REQUEST_COOKIES** for a cookie,
+then enter only its name. For example, choose REQUEST_COOKIES and enter
+`.AspNetCore.Cookies` (including the leading dot when present in the event).
+Do not paste `REQUEST_COOKIES:` into the name field. An exact path limits the
+exception further; an empty path applies that named target across this website.
+Other rules and other targets remain inspected. Unknown event target collections
+require an explicit user choice before saving.
+
+Legacy exceptions without a collection continue to target ARGS. Whole-rule
+exceptions require an exact path and an explicit choice in the editor. Do not
+exclude aggregate anomaly rule 949110 to compensate for an individual false
+positive; identify the contributing detection rule and target instead.
+
+Upgrade all cluster peers before the controller, and save cookie exceptions only
+after all instances run 0.3.9 or later. Before downgrading, restore the previous
+policies: older plugin versions cannot interpret cookie-target exceptions.

@@ -51,14 +51,36 @@ export function validException(exception: RuleException): boolean {
   return Number.isInteger(exception.rule_id) && exception.rule_id >= 900000 && exception.rule_id <= 999999
     && !!(exception.path || exception.parameter)
     && (!exception.path || validExactPath(exception.path))
+    && ['', 'ARGS', 'REQUEST_COOKIES'].includes(exception.collection ?? '')
+    && (!exception.collection || !!exception.parameter)
     && (!exception.parameter || /^[\w.-]{1,100}$/.test(exception.parameter))
 }
 
+export function exceptionCollection(exception: RuleException): string {
+  return exception.collection || (exception.parameter ? 'ARGS' : '')
+}
+
+// Only an explicit choice of the whole rule removes the narrower name scope.
+export function selectExceptionCollection(exception: RuleException, collection: string): void {
+  exception.collection = collection
+  if (!collection)
+    exception.parameter = undefined
+}
+
+export function exceptionTarget(exception: RuleException): string | undefined {
+  if (!validException(exception) || !exception.parameter)
+    return undefined
+  return `${exception.collection || 'ARGS'}:${exception.parameter}`
+}
+
 export function exceptionFromEvent(event: SecurityEvent): RuleException {
+  const target = /^(ARGS|REQUEST_COOKIES):(.+)$/.exec(event.parameter ?? '')
   return {
     rule_id: event.rule_id ?? 0,
     path: event.path?.split('?')[0] || undefined,
-    parameter: event.parameter?.replace(/^ARGS:/, '') || undefined,
+    // Never infer ARGS or broaden to a whole-path exception for unknown targets.
+    collection: target?.[1] ?? 'UNKNOWN',
+    parameter: target?.[2] ?? event.parameter,
   }
 }
 

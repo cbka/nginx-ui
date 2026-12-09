@@ -25,6 +25,8 @@ type RuleException struct {
 	RuleID    int    `json:"rule_id"`
 	Path      string `json:"path,omitempty"`
 	Parameter string `json:"parameter,omitempty"`
+	// Empty preserves legacy argument targets and path-only whole-rule exceptions.
+	Collection string `json:"collection,omitempty"`
 }
 type SitePolicy struct {
 	AppSec               string          `json:"appsec,omitempty"`
@@ -601,6 +603,16 @@ func validateLocalRules(p SitePolicy) error {
 		return ErrInvalid
 	}
 	for _, e := range p.Exceptions {
+		switch e.Collection {
+		case "":
+		case "ARGS", "REQUEST_COOKIES":
+			// A named collection must never fall back to a whole-rule exclusion.
+			if e.Parameter == "" {
+				return ErrInvalid
+			}
+		default:
+			return ErrInvalid
+		}
 		if e.RuleID < 900000 || e.RuleID > 999999 || (e.Path == "" && e.Parameter == "") {
 			return ErrInvalid
 		}
@@ -625,7 +637,11 @@ func renderLocalRules(p SitePolicy) string {
 	for i, e := range p.Exceptions {
 		control := fmt.Sprintf("ctl:ruleRemoveById=%d", e.RuleID)
 		if e.Parameter != "" {
-			control = fmt.Sprintf("ctl:ruleRemoveTargetById=%d;ARGS:%s", e.RuleID, e.Parameter)
+			collection := e.Collection
+			if collection == "" {
+				collection = "ARGS"
+			}
+			control = fmt.Sprintf("ctl:ruleRemoveTargetById=%d;%s:%s", e.RuleID, collection, e.Parameter)
 		}
 		actions := fmt.Sprintf("id:%d,phase:1,pass,nolog,t:none,%s", 2000000+i, control)
 		if e.Path == "" {
