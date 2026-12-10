@@ -66,3 +66,9 @@ rm "$work/ban"
 sleep 2
 test "$(code http://127.0.0.1:18080/)" = 200
 printf '%s\n' 'PASS: normal 200, CRS attack 403, mocked CrowdSec ban 403, removed ban 200'
+# The identical CRS attack must pass when only logging is configured.
+sed -i 's/SecRuleEngine On/SecRuleEngine DetectionOnly/' "$work/policy.conf"
+nginx -c "$work/nginx.conf" -s reload
+sleep 1
+test "$(code 'http://127.0.0.1:18080/?q=%3Cscript%3Ealert(1)%3C/script%3E')" = 200
+printf '%s\n' 'PASS: CRS DetectionOnly permits the same attack blocked in On mode'
