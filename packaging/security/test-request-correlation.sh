@@ -30,14 +30,34 @@ http {
  gzip_proxied any;
  access_log /var/log/nginx/request-correlation.log nginx_ui_request_json;
  server { listen 127.0.0.1:8082;
+  location /native { return 502; }
+  location /near-template { default_type text/html; return 502 '<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx/1.30.9</center><p>Application recovery instructions must remain</p></body></html>'; }
+  location /custom502 { default_type text/html; return 502 '<html><body><h1>Application unavailable</h1><p>nginx mentioned in custom support instructions</p></body></html>'; }
   location /json { default_type application/json; add_header WWW-Authenticate 'Basic realm="test"' always; return 401 '{"error":"authenticate"}'; }
   location /html { default_type text/html; add_header WWW-Authenticate 'Basic realm="test"' always; return 401 '<html><body>Maintenance / login context preserved</body></html>'; }
   location /encoded { content_by_lua_block { ngx.status=503; ngx.header.content_type="text/html"; ngx.header.content_encoding="gzip"; ngx.print(ngx.decode_base64("H4sIAAAAAAAC/7PJKMnNsbNJyk+ptEvNS85PSU1RSM7PK0nNK7HRB4va6IOVAAAcLNQtKQAAAA==")) } }
   location / { add_header X-Request-ID upstream-forged always; return 200 "upstream"; }
  }
+ server { listen 127.0.0.1:8083; server_tokens off; return 503; }
  server { listen 127.0.0.1:8089;
   modsecurity on; modsecurity_rules_file /tmp/modsec.conf;
+  location /invalid-id-fixture { content_by_lua_block {
+   local actual = ngx
+   local filter = require("nginx_ui_request_reference")
+   local fixture = {var={request_id="invalid"}, header={Server="nginx/1.30.9"}}
+   _G.ngx = fixture
+   local ok, err = pcall(filter.header)
+   _G.ngx = actual
+   assert(ok, err)
+   assert(fixture.header.Server == nil, "missing ID must not leak Server")
+   ngx.say("invalid ID header fixture passed")
+  } }
   location /ok { add_header X-Other preserved always; return 200 "ok"; }
+  location /no-version { proxy_pass http://127.0.0.1:8083; }
+  location /near-template { proxy_pass http://127.0.0.1:8082; }
+  location /connect-failure { proxy_pass http://127.0.0.1:1; }
+  location /native { proxy_pass http://127.0.0.1:8082; }
+  location /custom502 { proxy_pass http://127.0.0.1:8082; }
   location /encoded { proxy_pass http://127.0.0.1:8082; }
   location /html { proxy_pass http://127.0.0.1:8082; }
   location /json { proxy_pass http://127.0.0.1:8082; }

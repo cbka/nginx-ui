@@ -7,8 +7,8 @@ import urllib.request
 
 def main():
     ids = set()
-    requests = [("/ok?secret=do-not-log", 200), ("/upstream", 200), ("/modsec", 403),
-                ("/redirect", 403), ("/html",401), ("/json",401), ("/encoded",503), ("/stream",503), ("/large",503)] + [("/status/" + str(code), code) for code in (401, 403, 500, 502, 503, 504)]
+    requests = [("/ok?secret=do-not-log", 200), ("/upstream", 200), ("/invalid-id-fixture", 200), ("/modsec", 403),
+                ("/redirect", 403), ("/html",401), ("/json",401), ("/encoded",503), ("/stream",503), ("/large",503), ("/connect-failure",502), ("/native",502), ("/custom502",502), ("/near-template",502), ("/no-version",503)] + [("/status/" + str(code), code) for code in (401, 403, 500, 502, 503, 504)]
     for path, expected in requests:
         request = urllib.request.Request("http://127.0.0.1:8089" + path,
                                          headers={"X-Request-ID": "client-forged", "Accept-Encoding": "gzip"})
@@ -18,6 +18,7 @@ def main():
             response = error
         with response:
             assert response.code == expected, (path, response.code)
+            assert response.headers.get("Server") is None, (path, response.headers.get("Server"))
             references = response.headers.get_all("X-Request-ID")
             assert references and len(references) == 1, (path, references)
             reference = references[0]
@@ -42,7 +43,19 @@ def main():
                 assert body == "<html><body>" + "x" * 70000 + "</body></html>"
             if path == "/status/403":
                 assert response.headers.get("Content-Encoding") == "gzip", "real nginx gzip filter must run after annotation"
-            if path.startswith("/status/"):
+            if path.startswith("/status/") or path in ("/connect-failure", "/native", "/modsec", "/no-version"):
+                assert '<main aria-labelledby="error-title">' in body, (path, body)
+                assert 'lang="de"' in body and "<style>" in body
+                assert "Referenz-ID:" in body and reference in body
+                assert re.findall(r"Referenz-ID: <code>([a-f0-9]{32})</code>", body) == [reference], (path, body)
+                assert "1.30." not in body
+            if path == "/near-template":
+                assert "Application recovery instructions must remain" in body
+                assert '<main aria-labelledby="error-title">' not in body
+            if path == "/custom502":
+                assert "Application unavailable" in body and "nginx mentioned in custom support instructions" in body
+                assert '<main aria-labelledby="error-title">' not in body
+            if path.startswith("/status/") or path in ("/connect-failure", "/native", "/modsec", "/no-version"):
                 assert "nginx" not in body.replace("nginx-ui-request-reference", "")
             if path == "/html":
                 assert "Maintenance / login context preserved" in body
@@ -67,7 +80,7 @@ def main():
     with open("/tmp/modsec-audit.json") as stream:
         audits = [json.loads(line) for line in stream if line.strip()]
     assert any(row["transaction"]["unique_id"] == modsec_reference for row in audits)
-    print("PASS: fresh server IDs, client/upstream spoof rejection, 200/401/403/500/502/503/504 headers, internal redirect/streamed HTML bodies, JSON/auth/gzip/HEAD preservation, 64KiB bound, correlation access JSON and ModSecurity transaction ID")
+    print("PASS: branded-free styled native/proxy-failure error pages, Server header absent, canonical-vs-custom distinction, fresh server IDs, client/upstream spoof rejection, 200/401/403/500/502/503/504 headers, internal redirect/streamed HTML bodies, JSON/auth/gzip/HEAD preservation, 64KiB bound, correlation access JSON and ModSecurity transaction ID")
 
 
 if __name__ == "__main__":
