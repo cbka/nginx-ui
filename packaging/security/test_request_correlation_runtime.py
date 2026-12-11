@@ -8,10 +8,11 @@ import urllib.request
 def main():
     ids = set()
     requests = [("/ok?secret=do-not-log", 200), ("/upstream", 200), ("/invalid-id-fixture", 200), ("/modsec", 403),
-                ("/redirect", 403), ("/html",401), ("/json",401), ("/encoded",503), ("/stream",503), ("/large",503), ("/connect-failure",502), ("/native",502), ("/custom502",502), ("/near-template",502), ("/no-version",503)] + [("/status/" + str(code), code) for code in (401, 403, 500, 502, 503, 504)]
-    for path, expected in requests:
+                ("/redirect", 403), ("/html",401), ("/json",401), ("/encoded",503), ("/stream",503), ("/large",503), ("/connect-failure",502), ("/native",502), ("/custom502",502), ("/near-template",502), ("/no-version",503), ("/trailing-custom",502)] + [("/status/" + str(code), code) for code in (401, 403, 500, 502, 503, 504)]
+    browser_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
+    for path, expected, user_agent in [(path, status, ua) for ua in ("Python-urllib/test", browser_ua) for path, status in requests]:
         request = urllib.request.Request("http://127.0.0.1:8089" + path,
-                                         headers={"X-Request-ID": "client-forged", "Accept-Encoding": "gzip"})
+                                         headers={"X-Request-ID": "client-forged", "Accept-Encoding": "gzip", "User-Agent": user_agent})
         try:
             response = urllib.request.urlopen(request)
         except urllib.error.HTTPError as error:
@@ -49,6 +50,9 @@ def main():
                 assert "Referenz-ID:" in body and reference in body
                 assert re.findall(r"Referenz-ID: <code>([a-f0-9]{32})</code>", body) == [reference], (path, body)
                 assert "1.30." not in body
+            if path == "/trailing-custom":
+                assert "Custom trailing recovery details" in body
+                assert '<main aria-labelledby="error-title">' not in body
             if path == "/near-template":
                 assert "Application recovery instructions must remain" in body
                 assert '<main aria-labelledby="error-title">' not in body
@@ -66,11 +70,13 @@ def main():
                 modsec_reference = reference
 
     response = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8089/ok", method="HEAD"))
+    assert response.headers.get("Server") is None
     assert response.read() == b"" and re.fullmatch("[0-9a-f]{32}", response.headers["X-Request-ID"])
     try:
         response = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8089/status/403", method="HEAD"))
     except urllib.error.HTTPError as error:
         response = error
+    assert response.headers.get("Server") is None
     assert response.code == 403 and response.read() == b"" and re.fullmatch("[0-9a-f]{32}", response.headers["X-Request-ID"])
     with open("/var/log/nginx/request-correlation.log") as stream:
         raw = stream.read()

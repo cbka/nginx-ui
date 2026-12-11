@@ -31,6 +31,10 @@ http {
  access_log /var/log/nginx/request-correlation.log nginx_ui_request_json;
  server { listen 127.0.0.1:8082;
   location /native { return 502; }
+  location /trailing-custom { content_by_lua_block {
+   ngx.status = 502; ngx.header.content_type = "text/html"
+   ngx.print("<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx/1.30.9</center>\r\n</body>\r\n</html>\r\n" .. string.rep("<!-- a padding to disable MSIE and Chrome friendly error page -->\r\n",6) .. "<p>Custom trailing recovery details</p>")
+  } }
   location /near-template { default_type text/html; return 502 '<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx/1.30.9</center><p>Application recovery instructions must remain</p></body></html>'; }
   location /custom502 { default_type text/html; return 502 '<html><body><h1>Application unavailable</h1><p>nginx mentioned in custom support instructions</p></body></html>'; }
   location /json { default_type application/json; add_header WWW-Authenticate 'Basic realm="test"' always; return 401 '{"error":"authenticate"}'; }
@@ -53,6 +57,7 @@ http {
    ngx.say("invalid ID header fixture passed")
   } }
   location /ok { add_header X-Other preserved always; return 200 "ok"; }
+  location /trailing-custom { proxy_pass http://127.0.0.1:8082; }
   location /no-version { proxy_pass http://127.0.0.1:8083; }
   location /near-template { proxy_pass http://127.0.0.1:8082; }
   location /connect-failure { proxy_pass http://127.0.0.1:1; }

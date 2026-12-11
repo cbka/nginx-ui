@@ -9,6 +9,16 @@ end
 -- HTML. A failed proxy connection has upstream_status=502 too, so that variable
 -- cannot tell whether Nginx generated the response body.
 local function default_error_page(html, status)
+    -- Nginx appends precisely six of these comments for Chrome/MSIE clients.
+    -- Accept only that exact suffix; arbitrary trailing application content
+    -- still disqualifies the response from replacement.
+    for _, newline in ipairs({"\r\n", "\n"}) do
+        local padding = string.rep("<!-- a padding to disable MSIE and Chrome friendly error page -->" .. newline, 6)
+        if html:sub(-#padding) == padding then
+            html = html:sub(1, -#padding - 1)
+            break
+        end
+    end
     local title, heading, version = html:match("^%s*<html>\r?\n<head><title>([^<]+)</title></head>\r?\n<body>\r?\n<center><h1>([^<]+)</h1></center>\r?\n<hr><center>nginx([^<]*)</center>\r?\n</body>\r?\n</html>%s*$")
     if not title or title ~= heading or title:sub(1, 4) ~= tostring(status) .. " " then return false end
     return version == "" or version:match("^/[%d%.]+$") ~= nil
